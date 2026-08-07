@@ -1,4 +1,4 @@
-ON AL NODES:
+ON ALL NODES:
 
 1- git clone https://github.com/ITMan-1/cka.git
 2- cd cka/scripts
