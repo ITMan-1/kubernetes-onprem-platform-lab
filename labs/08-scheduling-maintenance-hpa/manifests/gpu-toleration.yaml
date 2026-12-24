@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpu-pod
+spec:
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: gpu
+      effect: NoSchedule
+    - key: dedicated
+      operator: Equal
+      value: gpu
+      effect: NoExecute
+  containers:
+    - name: app
+      image: nginx:alpine

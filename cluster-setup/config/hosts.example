@@ -1,0 +1,5 @@
+# Append to /etc/hosts on every node when the lab has no DNS
+192.168.163.128  k8s-master
+192.168.163.129  k8s-worker1.it24.local  k8s-worker1
+192.168.163.130  k8s-worker2.it24.local  k8s-worker2
+192.168.163.131  nfs.it24.local          nfs

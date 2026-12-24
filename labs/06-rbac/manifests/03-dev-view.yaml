@@ -1,0 +1,14 @@
+# Reuse the built-in "view" ClusterRole inside one namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dev-view
+  namespace: payments
+subjects:
+  - kind: ServiceAccount
+    name: pod-viewer
+    namespace: payments
+roleRef:
+  kind: ClusterRole
+  name: view
+  apiGroup: rbac.authorization.k8s.io

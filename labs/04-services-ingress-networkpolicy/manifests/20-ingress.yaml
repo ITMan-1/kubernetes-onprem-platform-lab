@@ -1,0 +1,26 @@
+# Final challenge: one host, two paths. Requires ingress-nginx exposed on NodePort 30080.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: netlab
+  namespace: netlab
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: netlab.company.local
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-service
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
