@@ -27,9 +27,22 @@ kubectl -n $NS run probe --image=busybox:1.36 --restart=Never --rm -i --command 
   sh -c 'nslookup web.lab-verify.svc.cluster.local >/dev/null && wget -qO- http://web | grep -q nginx' \
   >/dev/null 2>&1 && pass "web.lab-verify.svc resolves and answers" || fail "DNS or Service routing"
 
-echo "4. Pod spread across nodes"
-NODES=$(kubectl -n $NS get pods -l app=web -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l)
-[ "$NODES" -ge 1 ] && pass "web Pods on $NODES node(s)" || fail "no web Pods scheduled"
+echo "4. Pod-to-Pod traffic across nodes"
+# A probe Pod is placed on a node that does not run the first web Pod and calls that Pod by
+# its IP: the request has to cross the Pod network between two nodes.
+read -r POD_IP POD_NODE < <(kubectl -n $NS get pods -l app=web \
+  -o jsonpath='{.items[0].status.podIP} {.items[0].spec.nodeName}')
+OTHER_NODE=$(kubectl get nodes --no-headers -o custom-columns=NAME:.metadata.name | grep -vx "$POD_NODE" | head -n 1)
+if [ -z "$OTHER_NODE" ]; then
+  echo "  SKIP only one node: nothing to cross"
+else
+  PAGE=$(kubectl -n $NS run probe-xnode --image=busybox:1.36 --restart=Never --rm -i \
+    --overrides="{\"apiVersion\":\"v1\",\"spec\":{\"nodeName\":\"$OTHER_NODE\"}}" --command -- \
+    wget -qO- -T 5 "http://$POD_IP" 2>/dev/null)
+  grep -q nginx <<<"$PAGE" \
+    && pass "Pod on $OTHER_NODE reached the Pod on $POD_NODE ($POD_IP)" \
+    || fail "no Pod-to-Pod traffic from $OTHER_NODE to $POD_NODE: check Calico (docs/troubleshooting.md)"
+fi
 
 echo "5. Dynamic storage (nfs-client)"
 if kubectl get storageclass nfs-client >/dev/null 2>&1; then

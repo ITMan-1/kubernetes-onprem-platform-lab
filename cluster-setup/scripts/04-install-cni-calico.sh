@@ -1,15 +1,18 @@
 #!/bin/bash
 # 04 · Pod network (Calico). Run on the control-plane node, after 03.
-#      ./04-install-cni-calico.sh            # latest Calico release
-#      CALICO_VERSION=v3.25.0 ./04-install-cni-calico.sh   # pin a release
+#      ./04-install-cni-calico.sh            # CALICO_VERSION from inventory.env, or the latest release
+#      CALICO_VERSION=v3.33.1 ./04-install-cni-calico.sh   # pin a release for this run
 #
 # Calico gives Pod-to-Pod routing across nodes AND enforces NetworkPolicy
 # (Flannel does not enforce policies, which matters for lab 04).
 set -euo pipefail
 cd "$(dirname "$0")"
+# shellcheck source=../config/inventory.env
 source ../config/inventory.env
+# shellcheck source=lib.sh
+source ./lib.sh
 
-CALICO_VERSION=${CALICO_VERSION:-$(curl -s https://api.github.com/repos/projectcalico/calico/releases/latest | jq -r '.tag_name')}
+[ -n "$CALICO_VERSION" ] || CALICO_VERSION=$(latest_release projectcalico/calico)
 echo "Installing Calico ${CALICO_VERSION} with IP pool ${POD_CIDR}"
 
 curl -fsSL -o /tmp/calico.yaml \

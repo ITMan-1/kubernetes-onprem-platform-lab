@@ -3,8 +3,9 @@
 #      sudo ./02-setup-kubetools.sh
 #
 # What it does
-#   - detects the latest Kubernetes minor and installs the PREVIOUS one (for example v1.35 when
-#     v1.36 is current). This leaves room to practise a real `kubeadm upgrade` later.
+#   - detects the latest Kubernetes minor and installs the PREVIOUS one (for example v1.37 when
+#     v1.38 is current). This leaves room to practise a real `kubeadm upgrade` later.
+#     Set KUBERNETES_MINOR in ../config/inventory.env to choose the minor yourself.
 #   - adds the official pkgs.k8s.io apt repository for that minor
 #   - installs kubelet, kubeadm and kubectl and pins them with apt-mark hold
 #   - turns swap off now and in /etc/fstab
@@ -13,9 +14,17 @@
 # Supports Ubuntu 22.04 LTS and later.
 # Reference: https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/
 
-if ! [ -f /tmp/container.txt ]
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=../config/inventory.env
+source "$SCRIPT_DIR/../config/inventory.env"
+# shellcheck source=lib.sh
+source "$SCRIPT_DIR/lib.sh"
+
+# /tmp is emptied at reboot, so the marker alone is not enough: also accept a
+# node where containerd is installed.
+if ! [ -f /tmp/container.txt ] && ! command -v containerd >/dev/null
 then
-	echo run ./setup-container.sh before running this script
+	echo run ./01-setup-container.sh before running this script
 	exit 4
 fi
 
@@ -26,13 +35,24 @@ OSVERSION=$(hostnamectl | awk '/Operating/ { print $4 }'); export OSVERSION
 # detecting latest Kubernetes version
 # installing jq if required
 which jq || apt install -y jq
-KUBEVERSION=$(curl -s https://api.github.com/repos/kubernetes/kubernetes/releases/latest | jq -r '.tag_name')
-KUBEVERSION=${KUBEVERSION%.*}
+if [ -n "$KUBERNETES_MINOR" ]
+then
+	PREVIOUSVERSION=$KUBERNETES_MINOR
+else
+	KUBEVERSION=$(latest_release kubernetes/kubernetes) || exit 1
+	KUBEVERSION=${KUBEVERSION%.*}
 
-# setting previous version
-VERSION=${KUBEVERSION#*.}
-PREVIOUSVERSION=$(( VERSION - 1 ))
-PREVIOUSVERSION=v1.${PREVIOUSVERSION}
+	# setting previous version
+	VERSION=${KUBEVERSION#*.}
+	PREVIOUSVERSION=$(( VERSION - 1 ))
+	PREVIOUSVERSION=v1.${PREVIOUSVERSION}
+fi
+if ! [[ $PREVIOUSVERSION =~ ^v1\.[0-9]+$ ]]
+then
+	echo "ERROR: '$PREVIOUSVERSION' is not a Kubernetes minor such as v1.37. Check KUBERNETES_MINOR in inventory.env." >&2
+	exit 1
+fi
+echo "Installing Kubernetes ${PREVIOUSVERSION}"
 
 
 if [ $MYOS = "Ubuntu" ]
@@ -53,7 +73,8 @@ sleep 2
 	sudo apt-mark hold kubelet kubeadm kubectl
 	sudo swapoff -a
 	
-	sudo sed -i 's/\/swap/#\/swap/' /etc/fstab
+	# comment every active swap entry (swap file, partition or LVM), once
+	sudo sed -ri '/^[[:space:]]*[^#[:space:]].*[[:space:]]swap[[:space:]]/ s/^/#/' /etc/fstab
 fi
 
 # Set iptables bridging

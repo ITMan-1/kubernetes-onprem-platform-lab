@@ -57,6 +57,21 @@ sudo ./02-setup-kubetools.sh
 
 > `02` installs the **previous** Kubernetes minor on purpose. The cluster can then be upgraded with `kubeadm upgrade` as a Day 4 exercise.
 
+### Versions: pin them for a class
+
+By default the scripts install the latest containerd, runc and Calico, and the Kubernetes minor before the latest. They read those versions from `api.github.com`, which allows 60 anonymous calls per hour per public IP. One person building four VMs stays under that limit. A class behind a single address does not: the scripts then stop with a message instead of installing a broken node.
+
+Before a class, set the four versions in [`config/inventory.env`](config/inventory.env):
+
+```bash
+CONTAINERD_VERSION="2.4.4"
+RUNC_VERSION="v1.6.1"
+KUBERNETES_MINOR="v1.37"
+CALICO_VERSION="v3.33.1"
+```
+
+Every VM then installs the same versions and the build no longer calls the GitHub API. These are the releases current in December 2026, given as an example of the format: build the lab once with the versions you choose before you teach with them.
+
 ## Phase 2 · Control plane (control-plane node only)
 
 ```bash
@@ -98,12 +113,13 @@ sudo apt-get install -y nfs-common
 ./08-verify-cluster.sh
 ```
 
-It checks nodes, system Pods, DNS, Service routing, Pod placement and a dynamically provisioned PVC, then cleans up. A green run means the platform is ready for the [labs](../labs/README.md).
+It checks nodes, system Pods, DNS, Service routing, a request between two Pods on different nodes and a dynamically provisioned PVC, then cleans up. A green run means the platform is ready for the [labs](../labs/README.md).
 
 ## Common install failures
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
+| `ERROR: could not read the latest release of ...` | GitHub API limit reached (60 anonymous calls per hour per public IP) | set the versions in `config/inventory.env` (see *Versions* above) and re-run |
 | `kubeadm init` preflight: `swap is enabled` | swap still on | `sudo swapoff -a` and comment the swap line in `/etc/fstab` |
 | `[ERROR FileContent--proc-sys-net-ipv4-ip_forward]` | sysctl not applied | `sudo sysctl --system` (01 writes the file) |
 | Node `NotReady` after init | no CNI yet | run `04-install-cni-calico.sh` |

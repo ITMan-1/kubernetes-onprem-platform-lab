@@ -5,7 +5,8 @@
 # What it does
 #   - loads the overlay and br_netfilter kernel modules (persisted in /etc/modules-load.d)
 #   - enables bridged traffic filtering and IPv4 forwarding (persisted in /etc/sysctl.d)
-#   - installs the latest containerd release and runc from GitHub (amd64 or arm64)
+#   - installs containerd and runc from GitHub (amd64 or arm64): the versions set in
+#     ../config/inventory.env, or the latest releases when they are left empty
 #   - writes /etc/containerd/config.toml with SystemdCgroup = true (matches the kubelet cgroup driver)
 #   - installs the containerd systemd unit and starts it
 #   - leaves /tmp/container.txt as the marker that 02-setup-kubetools.sh checks for
@@ -13,6 +14,12 @@
 # Reference: https://kubernetes.io/docs/setup/production-environment/container-runtimes/
 
 # changes March 14 2023: introduced $PLATFORM to have this work on amd64 as well as arm64
+
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=../config/inventory.env
+source "$SCRIPT_DIR/../config/inventory.env"
+# shellcheck source=lib.sh
+source "$SCRIPT_DIR/lib.sh"
 
 # setting MYOS variable
 MYOS=$(hostnamectl | awk '/Operating/ { print $3 }')
@@ -46,9 +53,10 @@ EOF
 
         # (Install containerd)
 	# getting rid of hard coded version numbers
-	CONTAINERD_VERSION=$(curl -s https://api.github.com/repos/containerd/containerd/releases/latest | jq -r '.tag_name')
+	[ -n "$CONTAINERD_VERSION" ] || CONTAINERD_VERSION=$(latest_release containerd/containerd) || exit 1
 	CONTAINERD_VERSION=${CONTAINERD_VERSION#v}
-        wget https://github.com/containerd/containerd/releases/download/v${CONTAINERD_VERSION}/containerd-${CONTAINERD_VERSION}-linux-${PLATFORM}.tar.gz
+        download "https://github.com/containerd/containerd/releases/download/v${CONTAINERD_VERSION}/containerd-${CONTAINERD_VERSION}-linux-${PLATFORM}.tar.gz" \
+                 "containerd-${CONTAINERD_VERSION}-linux-${PLATFORM}.tar.gz"
         sudo tar xvf containerd-${CONTAINERD_VERSION}-linux-${PLATFORM}.tar.gz -C /usr/local
         # Configure containerd
         sudo mkdir -p /etc/containerd
@@ -65,17 +73,14 @@ version = 2
             SystemdCgroup = true
 TOML
 
-RUNC_VERSION=$(curl -s https://api.github.com/repos/opencontainers/runc/releases/latest | jq -r '.tag_name')
+[ -n "$RUNC_VERSION" ] || RUNC_VERSION=$(latest_release opencontainers/runc) || exit 1
+RUNC_VERSION=v${RUNC_VERSION#v}
 
-if grep '26.04' /etc/os-release
-then
-	sudo sed -i 's/SystemdCgroup = false/SystemdCgroup = true/g' /etc/containerd/config.toml
-fi
-
-wget https://github.com/opencontainers/runc/releases/download/${RUNC_VERSION}/runc.${PLATFORM}
+download "https://github.com/opencontainers/runc/releases/download/${RUNC_VERSION}/runc.${PLATFORM}" "runc.${PLATFORM}"
 sudo install -m 755 runc.${PLATFORM} /usr/local/sbin/runc
 # Restart containerd
-        wget https://raw.githubusercontent.com/containerd/containerd/main/containerd.service
+        # the unit file of the release just installed, not of the main branch
+        download "https://raw.githubusercontent.com/containerd/containerd/v${CONTAINERD_VERSION}/containerd.service" containerd.service
         sudo mv containerd.service /usr/lib/systemd/system/
         sudo systemctl daemon-reload
         sudo systemctl enable --now containerd

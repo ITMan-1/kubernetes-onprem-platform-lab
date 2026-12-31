@@ -86,7 +86,8 @@ Every address lives in [`cluster-setup/config/inventory.env`](cluster-setup/conf
 .
 ├── cluster-setup/                 # build the platform
 │   ├── config/                    # inventory.env · kubeadm-config.yaml · hosts.example
-│   └── scripts/                   # 00-preflight … 08-verify-cluster
+│   ├── scripts/                   # 00-preflight … 08-verify-cluster
+│   └── tests/                     # the scripts, tested without a cluster
 ├── labs/                          # 8 labs: README + validated manifests
 │   ├── 01-pod-networking/
 │   ├── 02-replicasets-deployments/
@@ -102,13 +103,16 @@ Every address lives in [`cluster-setup/config/inventory.env`](cluster-setup/conf
 │   ├── adr/                       # architecture decision records
 │   ├── images/                    # diagrams
 │   └── pdf/                       # printable guides
-├── .github/workflows/validate.yml # yamllint · kubeconform · shellcheck
+├── hack/                          # configuration and link checks
+├── .github/workflows/validate.yml # yamllint · kubeconform · shellcheck · script tests
 └── Makefile                       # make validate
 ```
 
 ## Quality gate
 
-Every push runs [`validate.yml`](.github/workflows/validate.yml): **yamllint** on all YAML, **kubeconform** (strict, Kubernetes schemas) on every lab manifest, and **shellcheck** on every script. Run the same checks locally with `make validate`.
+Every push runs [`validate.yml`](.github/workflows/validate.yml): **yamllint** on all YAML, **kubeconform** (strict, Kubernetes schemas) on every lab manifest, **shellcheck** on every script, and the [script tests](cluster-setup/tests/run.sh). Those tests run the install scripts against stand-ins for the network and the system tools and check their decisions: which version is installed, what happens when a download fails or GitHub refuses the version lookup, and that the acceptance test really sends a request between two nodes. CI also checks that `kubeadm-config.yaml` agrees with `inventory.env` and that every link in the documentation resolves. Run the same checks locally with `make validate`.
+
+The tests prove the scripts' logic, not a real installation: that is what [`08-verify-cluster.sh`](cluster-setup/scripts/08-verify-cluster.sh) does on your own VMs.
 
 ## Design decisions
 
